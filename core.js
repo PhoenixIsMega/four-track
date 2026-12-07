@@ -156,17 +156,22 @@ function applyAll() {
   S.tracks.forEach((t, i) => applyParams(G.tracks[i], t.p, true, ctx, effMute(i)));
   G.mg.gain.setTargetAtTime(S.set.master, ctx.currentTime, 0.015);
 }
-function makeAB(c, tr) {
-  const ab = c.createBuffer(tr.ch.length, tr.ch[0].length, tr.sr);
-  tr.ch.forEach((d, k) => ab.copyToChannel(d, k));
+function makeAB(c, tr) {   // made at the context's own rate: Safari can play other-rate buffers silently
+  const sr = c.sampleRate, chs = tr.ch.map(d => resampleCh(d, tr.sr, sr));
+  const ab = c.createBuffer(chs.length, Math.max(1, chs[0].length), sr);
+  chs.forEach((d, k) => ab.getChannelData(k).set(d));
   return ab;
 }
+// iPhone: without this, web audio counts as background sound and the silent switch mutes playback
+// until the mic is opened. 'playback' plays through silent mode; recording needs 'play-and-record'.
+function setAudioSession(type) { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch (e) {} }
 
 // ---------------------------------------------------------------- audio start + microphone
 function ensureAudio() { if (!audioP) audioP = initAudio(); return audioP; }
 async function initAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { toast('This browser cannot play audio'); return false; }
+  setAudioSession(mic.on ? 'play-and-record' : 'playback');
   ctx = new AC({ latencyHint: 'interactive' });
   try { await ctx.resume(); } catch (e) {}
   G = buildGraph(ctx, ctx.destination, S.set.master, true);
@@ -230,6 +235,7 @@ async function openMic() {
     mic.err = location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' ? 'insecure' : 'unsupported';
     return false;
   }
+  setAudioSession('play-and-record');
   try {
     mic.stream = await navigator.mediaDevices.getUserMedia({ audio: {
       echoCancellation: false, noiseSuppression: NR[S.set.nr].browser, autoGainControl: false, channelCount: 1 } });

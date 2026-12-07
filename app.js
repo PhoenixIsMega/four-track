@@ -147,6 +147,11 @@ async function flushSave() {
   if (mem || !S.songId) return;
   try { await kvSet('audio:' + S.songId, S.tracks.map(t => ({ ch: t.ch, sr: t.sr }))); } catch (e) {}
 }
+function cleanCh(d) {   // a fresh copy of a stored channel, with any broken samples zeroed
+  const o = new Float32Array(d.length || 0);
+  for (let k = 0; k < o.length; k++) { const v = d[k]; o[k] = Number.isFinite(v) ? v : 0; }
+  return o;
+}
 function resetTracks() {
   S.tracks.forEach((t, i) => { t.ch = null; t.sr = 48000; t.p = defaults(); t.armed = i === 0; t.src = 'mic'; t.ab = null; });
 }
@@ -156,7 +161,7 @@ async function loadSong(id) {
   S.songId = id; S.name = s ? s.name : ''; S.pos = 0; S.range = null; S.loop = false; S.undo = []; S.focus = null; S.panelOpen = false;
   if (!mem) {
     try { const m = JSON.parse(localStorage.getItem('fourtrack.meta.' + id) || 'null'); if (m) m.forEach((x, i) => { if (S.tracks[i] && x) { S.tracks[i].p = { ...defaults(), ...x.p }; S.tracks[i].armed = !!x.armed; S.tracks[i].src = x.src || 'mic'; } }); } catch (e) {}
-    try { const a = await kvGet('audio:' + id); if (a) a.forEach((x, i) => { if (S.tracks[i] && x && x.ch) { S.tracks[i].ch = x.ch; S.tracks[i].sr = x.sr; } }); } catch (e) {}
+    try { const a = await kvGet('audio:' + id); if (a) a.forEach((x, i) => { if (S.tracks[i] && x && x.ch && x.ch.length) { S.tracks[i].ch = x.ch.map(cleanCh); S.tracks[i].sr = x.sr || 48000; } }); } catch (e) {}
   }
   const f = S.tracks.findIndex(t => t.armed && t.src !== 'mic');
   if (f >= 0) S.focus = f;
@@ -558,6 +563,8 @@ function setIcon() {   // iPhone home-screen icon
 }
 setIcon();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !mem) navigator.serviceWorker.register('sw.js').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) flushSave(); });   // closing the app right after a take still keeps it
+addEventListener('pagehide', () => { if (saveTimer) flushSave(); });
 document.addEventListener('visibilitychange', () => { if (ctx && !document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 addEventListener('resize', () => { if (S.view === 'deck') { drawAll(); refreshUI(); if (S.panelOpen) renderPanel(); } });
 if (window.ResizeObserver) new ResizeObserver(() => { if (S.view === 'deck') drawAll(); }).observe(tapeEl);
