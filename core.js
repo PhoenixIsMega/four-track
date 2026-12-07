@@ -83,7 +83,7 @@ const S = {
   pos: 0, playing: false, recording: false,
   range: null,                 // {a,b} section to record over
   viewLen: 20,
-  set: { nr: 'light', gateDb: -55, boost: 0, monitor: false, lat: 0, master: 0.9 },
+  set: { nr: 'light', gateDb: -55, boost: 0, autoLevel: true, monitor: false, lat: 0, master: 0.9 },
   undo: [],
   view: 'home', songId: null, name: '', focus: null, panelOpen: false,
   fake: PARAM.has('selftest') || PARAM.has('fakemic')
@@ -383,7 +383,19 @@ function commitTake(r, before) {
   if (!take.length) return false;
   const sr = r.sr, base = r.startSample - r.shiftS;    // timeline sample of take[0]
   const inIdx = Math.round(r.inPos * sr), outIdx = isFinite(r.outPos) ? Math.round(r.outPos * sr) : Infinity;
+  if (S.set.autoLevel) autoLevel(take, Math.max(0, inIdx - base), Math.min(take.length, outIdx - base));
   return writeTake(r.micTracks, take, base, inIdx, outIdx, sr, before);
+}
+// Phone mics without automatic gain are quiet: lift the kept part of a take so its loudest peak sits near full scale.
+// Never turns a take down, and stops at +24 dB so a near-silent take doesn't become loud hiss.
+const AUTO_PEAK = 0.84, AUTO_MAX = 16;   // about -1.5 dBFS, +24 dB
+function autoLevel(take, a, b) {
+  let peak = 0;
+  for (let k = a; k < b; k++) { const v = take[k] < 0 ? -take[k] : take[k]; if (v > peak) peak = v; }
+  if (peak < 1e-4) return;
+  const g = Math.min(AUTO_MAX, AUTO_PEAK / peak);
+  if (g <= 1.05) return;
+  for (let k = 0; k < take.length; k++) take[k] *= g;
 }
 // instruments are recorded as note events and rendered to sound when you stop (so the timing is exact)
 async function commitInst(r, i, before) {

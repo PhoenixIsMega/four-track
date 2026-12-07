@@ -426,6 +426,7 @@ function syncSettings() {
   $('#gate').value = S.set.gateDb; $('#gateVal').textContent = S.set.gateDb + ' dB';
   $('#boost').value = S.set.boost; $('#boostVal').textContent = '+' + S.set.boost + ' dB';
   $('#monitor').checked = S.set.monitor;
+  $('#autoLevel').checked = S.set.autoLevel;
   $('#lat').value = S.set.lat; $('#latVal').textContent = (S.set.lat >= 0 ? '+' : '') + S.set.lat + ' ms';
   $('#master').value = S.set.master;
   $('#gate').disabled = S.set.nr === 'off';
@@ -440,6 +441,7 @@ $$('#nrSeg button').forEach(b => b.onclick = async () => {
 });
 $('#gate').oninput = () => { S.set.gateDb = +$('#gate').value; syncSettings(); saveSet(); applyNR(); };
 $('#boost').oninput = () => { S.set.boost = +$('#boost').value; syncSettings(); saveSet(); applyNR(); };
+$('#autoLevel').onchange = () => { S.set.autoLevel = $('#autoLevel').checked; saveSet(); };
 $('#monitor').onchange = () => { S.set.monitor = $('#monitor').checked; saveSet(); applyNR(); };
 $('#lat').oninput = () => { S.set.lat = +$('#lat').value; syncSettings(); saveSet(); };
 $('#master').oninput = () => { S.set.master = +$('#master').value; saveSet(); if (G) G.mg.gain.setTargetAtTime(S.set.master, ctx.currentTime, 0.015); };
