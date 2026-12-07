@@ -441,12 +441,12 @@ function commitTake(r, before) {
   return writeTake(r.micTracks, take, base, inIdx, outIdx, sr, before);
 }
 // Phone mics without automatic gain are quiet: lift the kept part of a take so its loudest peak sits near full scale.
-// Never turns a take down, and stops at +24 dB so a near-silent take doesn't become loud hiss.
+// Never turns a take down, leaves silent takes alone, and stops at +24 dB so hiss doesn't become loud.
 const AUTO_PEAK = 0.84, AUTO_MAX = 16;   // about -1.5 dBFS, +24 dB
 function autoLevel(take, a, b) {
   let peak = 0;
   for (let k = a; k < b; k++) { const v = take[k] < 0 ? -take[k] : take[k]; if (v > peak) peak = v; }
-  if (peak < 1e-4) return;
+  if (peak < 0.008) return;   // below about -42 dB it's only room noise: leave it alone
   const g = Math.min(AUTO_MAX, AUTO_PEAK / peak);
   if (g <= 1.05) return;
   for (let k = 0; k < take.length; k++) take[k] *= g;
