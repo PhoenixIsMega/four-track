@@ -98,12 +98,14 @@ footer{flex:none;padding:6px 0 10px}
 .playbar input{flex:1}
 .time{font-variant-numeric:tabular-nums;color:var(--cream);font-size:12px;min-width:40px}
 .time.r{text-align:right}
-.buttons{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:4px}
+.buttons{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:4px}
 .tb{height:46px;border:2px solid var(--edge);background:linear-gradient(#35291f,#251d16);font-weight:700;font-size:12px;box-shadow:0 3px 0 #0c0906;border-radius:3px;color:var(--cream)}
 .tb:active{transform:translateY(2px);box-shadow:0 1px 0 #0c0906}
 .tb:hover{border-color:var(--cream)}
 .tb.lit{background:var(--cream);color:#1a140e;border-color:var(--cream)}
 .tb.lit-g{background:var(--grn);border-color:var(--grn);color:#10200a}
+.tb.loop.on{background:#e0a33a;border-color:#e0a33a;color:#1a140e}
+.rng.loop{background:rgba(224,163,58,.18);border-left:2px solid #e0a33a;border-right:2px solid #e0a33a}
 .tb.rec{color:var(--red)}
 .tb.rec.on{background:var(--red);color:#fff;border-color:var(--red);animation:pulse 1s infinite}
 

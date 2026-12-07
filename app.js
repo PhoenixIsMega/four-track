@@ -153,7 +153,7 @@ function resetTracks() {
 async function loadSong(id) {
   resetTracks();
   const s = songs.find(x => x.id === id);
-  S.songId = id; S.name = s ? s.name : ''; S.pos = 0; S.range = null; S.undo = []; S.focus = null; S.panelOpen = false;
+  S.songId = id; S.name = s ? s.name : ''; S.pos = 0; S.range = null; S.loop = false; S.undo = []; S.focus = null; S.panelOpen = false;
   if (!mem) {
     try { const m = JSON.parse(localStorage.getItem('fourtrack.meta.' + id) || 'null'); if (m) m.forEach((x, i) => { if (S.tracks[i] && x) { S.tracks[i].p = { ...defaults(), ...x.p }; S.tracks[i].armed = !!x.armed; S.tracks[i].src = x.src || 'mic'; } }); } catch (e) {}
     try { const a = await kvGet('audio:' + id); if (a) a.forEach((x, i) => { if (S.tracks[i] && x && x.ch) { S.tracks[i].ch = x.ch; S.tracks[i].sr = x.sr; } }); } catch (e) {}
@@ -269,11 +269,17 @@ function refreshUI() {
   $('#bStop').classList.toggle('lit', !S.playing);
   $('#bRec').classList.toggle('on', S.recording);
   $('#btnUndo').disabled = S.undo.length === 0;
-  $('#rangeNote').hidden = !S.range;
-  if (S.range) $('#rangeText').textContent = 'Record over ' + fmtd(S.range.a) + ' – ' + fmtd(S.range.b);
+  const span = loopSpan(), shown = S.range || span;
+  $('#bLoop').classList.toggle('on', S.loop); $('#bLoop').setAttribute('aria-pressed', S.loop);
+  $('#rangeNote').hidden = !shown;
+  $('#rangeClear').hidden = !S.range;
+  if (shown) $('#rangeText').textContent =
+    S.loop ? (S.range ? '\u21BB Looping ' + fmtd(span.a) + ' – ' + fmtd(span.b) : '\u21BB Looping the whole song · drag across a track to loop a part')
+           : 'Section ' + fmtd(S.range.a) + ' – ' + fmtd(S.range.b) + ' · REC records over it · LOOP repeats it';
   S.tracks.forEach(tr => {
-    tr.rng.style.display = S.range ? 'block' : 'none';
-    if (S.range) { tr.rng.style.left = (S.range.a / S.viewLen * 100) + '%'; tr.rng.style.width = ((S.range.b - S.range.a) / S.viewLen * 100) + '%'; }
+    tr.rng.style.display = shown ? 'block' : 'none';
+    tr.rng.classList.toggle('loop', S.loop && !!span);
+    if (shown) { tr.rng.style.left = (shown.a / S.viewLen * 100) + '%'; tr.rng.style.width = ((shown.b - shown.a) / S.viewLen * 100) + '%'; }
   });
   $('#enable').hidden = S.fake || mic.on || !needsMic() || S.view !== 'deck';
 }
@@ -292,7 +298,7 @@ function attachLane(tr) {
       refreshUI();
     }
   });
-  tr.lane.addEventListener('pointerup', () => { if (down && !down.drag) seekTo(down.t); down = null; });
+  tr.lane.addEventListener('pointerup', () => { if (down && !down.drag) seekTo(down.t); else if (down && S.loop) restartIfLooping(); down = null; });
   tr.lane.addEventListener('pointercancel', () => { down = null; });
 }
 
@@ -460,7 +466,8 @@ $('#learn').onclick = async () => {
 $('#btnBounce').onclick = openBounce;
 $('#btnUndo').onclick = undo;
 $('#btnHome').onclick = () => goHome(false);
-$('#rangeClear').onclick = () => { S.range = null; refreshUI(); };
+$('#rangeClear').onclick = () => { S.range = null; refreshUI(); if (S.loop) restartIfLooping(); };
+$('#bLoop').onclick = toggleLoop;
 $('#enable').onclick = () => { mic.tried = false; ensureMic(); };
 $('#bHome').onclick = () => seekTo(0);
 $('#bBack').onclick = () => skip(-SKIP);
@@ -490,6 +497,7 @@ addEventListener('keydown', e => {
   if (panelKey(e, true)) return;
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'r' || e.key === 'R') $('#bRec').click();
+  else if (e.key === 'l' || e.key === 'L') toggleLoop();
   else if (e.key === 'ArrowLeft') { e.preventDefault(); skip(-SKIP); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); skip(SKIP); }
   else if (e.key === 'Home') seekTo(0);
@@ -521,7 +529,7 @@ function tick(now) {
       if (R && !R.closing) {
         if (S.pos >= R.outPos + R.shiftS / R.sr) finishRecording(false);
         else if (S.pos > S.viewLen * 0.92) { updateView(true); drawAll(); refreshUI(); }
-      } else if (!R && S.pos >= contentLen() + 0.05 && !seeking && !(S.panelOpen && false)) { stopTransport(true); S.pos = Math.min(S.pos, contentLen()); }
+      } else if (!R && !T.loop && S.pos >= contentLen() + 0.05 && !seeking && !(S.panelOpen && false)) { stopTransport(true); S.pos = Math.min(S.pos, contentLen()); }
       reelA += dt * 5;
     }
     uiTime();

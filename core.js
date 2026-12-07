@@ -81,7 +81,8 @@ const newTracks = () => Array.from({ length: N }, (_, i) => ({ ch: null, sr: 480
 const S = {
   tracks: newTracks(),
   pos: 0, playing: false, recording: false,
-  range: null,                 // {a,b} section to record over
+  range: null,                 // {a,b} section to record over (and to loop)
+  loop: false,                 // repeat the section (or the whole song if none is picked) while playing
   viewLen: 20,
   set: { nr: 'light', gateDb: -55, boost: 0, autoLevel: true, monitor: false, lat: 0, master: 0.9 },
   undo: [],
@@ -263,7 +264,51 @@ function updateLatInfo() {
 // ---------------------------------------------------------------- transport
 function position() {
   if (!S.playing) return S.pos;
-  return Math.max(T.startPos, T.startPos + (ctx.currentTime - T.t0));
+  const p = Math.max(T.startPos, T.startPos + (ctx.currentTime - T.t0));
+  if (T.loop && p >= T.loop.b) return T.loop.a + (p - T.loop.b) % (T.loop.b - T.loop.a);
+  return p;
+}
+// ---------------------------------------------------------------- looping
+// The part that repeats: the picked section, or the whole song when nothing is picked.
+function loopSpan() {
+  if (!S.loop) return null;
+  if (S.range) return { a: S.range.a, b: S.range.b };
+  const len = contentLen();
+  return len >= 0.2 ? { a: 0, b: len } : null;
+}
+// play [from, to) of a track at a given time, with tiny fades so the loop seam doesn't click
+function playSeg(i, from, to, when) {
+  const tr = S.tracks[i], dur = trackDur(tr);
+  if (!tr.ch || from >= dur) return;
+  const len = Math.min(to, dur) - from; if (len <= 0) return;
+  const src = ctx.createBufferSource(), g = ctx.createGain(), f = Math.min(FADE, len / 4);
+  src.buffer = tr.ab; src.connect(g); g.connect(G.tracks[i].input);
+  g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(1, when + f);
+  g.gain.setValueAtTime(1, when + len - f); g.gain.linearRampToValueAtTime(0, when + len);
+  src.start(when, from, len);
+  src.onended = () => { const k = T.srcs.indexOf(src); if (k >= 0) T.srcs.splice(k, 1); try { g.disconnect(); } catch (e) {} };
+  T.srcs.push(src);
+}
+function scheduleLoop() {   // keep the next couple of repeats queued up
+  const L = T.loop; if (!L || !S.playing) return;
+  while (L.next < ctx.currentTime + 1.5) {
+    S.tracks.forEach((tr, i) => playSeg(i, L.a, L.b, L.next));
+    L.next += L.b - L.a;
+  }
+}
+setInterval(scheduleLoop, 250);
+async function restartIfLooping() {   // the loop or its section changed while playing
+  if (!S.playing || S.recording) return;
+  const p = position(); await stopTransport(true); S.pos = p; await startTransport(false);
+}
+async function toggleLoop() {
+  S.loop = !S.loop;
+  if (S.loop) {
+    if (!loopSpan()) toast('Record something first, then loop it');
+    else toast(S.range ? 'Looping the section' : 'Looping the whole song. Drag across a track to loop just a part');
+  }
+  if (S.playing && !S.recording) await restartIfLooping();
+  refreshUI();
 }
 function stopSources() { T.srcs.forEach(s => { try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} }); T.srcs = []; }
 
@@ -283,9 +328,18 @@ async function startTransport(wantRec) {
     }
     if (S.range) { inPos = S.range.a; outPos = S.range.b; startPos = Math.max(0, inPos - PREROLL); }
   }
+  const span = wantRec ? null : loopSpan();
+  if (span && (startPos < span.a || startPos >= span.b - 0.05)) startPos = span.a;   // jump into the loop
   S.pos = startPos;
   const lead = 0.03;
-  T = { t0: ctx.currentTime + lead, startPos, srcs: [] };
+  T = { t0: ctx.currentTime + lead, startPos, srcs: [], loop: null };
+  if (span) {
+    S.tracks.forEach((tr, i) => { if (tr.ch && (!tr.ab || tr.abSr !== ctx.sampleRate)) { tr.ab = makeAB(ctx, tr); tr.abSr = ctx.sampleRate; } });
+    S.tracks.forEach((tr, i) => playSeg(i, startPos, span.b, T.t0));
+    T.loop = { a: span.a, b: span.b, next: T.t0 + (span.b - startPos) };
+    S.playing = true; scheduleLoop(); refreshUI();
+    return;
+  }
   S.tracks.forEach((tr, i) => {
     if (!tr.ch) return;
     if (!tr.ab || tr.abSr !== ctx.sampleRate) { tr.ab = makeAB(ctx, tr); tr.abSr = ctx.sampleRate; }
