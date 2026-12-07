@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>4 Track</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#16120e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="4 Track">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- home: the shelf of tapes -->
+  <section id="home" class="view">
+    <header>
+      <div class="brand">4 TRACK</div>
+      <div class="grow"></div>
+      <button class="txtbtn" id="homeSettings">Settings</button>
+    </header>
+    <div class="homebody">
+      <h1 class="shelf-title">MY TAPES</h1>
+      <div id="shelf" class="shelf"></div>
+    </div>
+  </section>
+
+  <!-- the recorder -->
+  <section id="deck" class="view" hidden>
+    <header>
+      <button class="txtbtn" id="btnHome" title="Back to your tapes">&#8249; TAPES</button>
+      <button class="songname" id="songName" title="Rename"></button>
+      <div class="grow"></div>
+      <button class="txtbtn" id="btnUndo" title="Undo last recording or bounce">UNDO</button>
+      <button class="txtbtn" id="btnBounce" title="Mix tracks together into one">BOUNCE</button>
+      <button class="txtbtn" id="btnSettings" title="Settings">SETUP</button>
+    </header>
+
+    <div id="deckBody">
+      <button id="enable" class="pill" hidden>Tap to turn on the microphone</button>
+
+      <div class="toppanel">
+        <canvas id="reels" width="300" height="188" aria-label="Cassette"></canvas>
+        <div class="counter">
+          <div class="clabel">ELAPSED</div>
+          <div class="digits" id="tcur">0:00</div>
+          <div class="clabel">LEFT <span id="tleft">-0:00</span></div>
+        </div>
+        <div class="mvu"><div class="clabel">MASTER</div><div class="meter small" id="masterMeter" title="Master level"><i></i></div></div>
+      </div>
+
+      <div id="tape" class="tapebox"></div>
+      <div id="rangeNote" class="pill small" hidden><span id="rangeText"></span> <button id="rangeClear" aria-label="Clear section">&#10005;</button></div>
+      <main id="strips"></main>
+    </div>
+
+    <div id="instPanel" hidden></div>
+
+    <footer id="transport">
+      <div class="playbar">
+        <span id="tpos" class="time">0:00</span>
+        <input type="range" id="seek" min="0" max="20" step="0.01" value="0" aria-label="Playback position">
+        <span id="tlen" class="time r">-0:00</span>
+      </div>
+      <div class="buttons">
+        <button class="tb" id="bHome" title="Back to start (Home)" aria-label="Back to start">|&lt;</button>
+        <button class="tb" id="bBack" title="Back 15 seconds (Left arrow)" aria-label="Back 15 seconds">&laquo;15</button>
+        <button class="tb" id="bStop" title="Stop" aria-label="Stop">STOP</button>
+        <button class="tb" id="bPlay" title="Play / pause (Space)" aria-label="Play">PLAY</button>
+        <button class="tb" id="bFwd" title="Forward 15 seconds (Right arrow)" aria-label="Forward 15 seconds">15&raquo;</button>
+        <button class="tb rec" id="bRec" title="Record on the tracks marked R (R)" aria-label="Record">REC</button>
+      </div>
+    </footer>
+  </section>
+</div>
+
+<div id="toast" role="status"></div>
+
+<!-- effects sheet -->
+<div class="sheet" id="fxSheet"><div class="card">
+  <h2 id="fxTitle">Track 1</h2>
+  <label class="row"><span>Reverb</span><input type="range" id="fxRev" min="0" max="1" step="0.01"></label>
+  <label class="row"><span>Echo</span><input type="range" id="fxEcho" min="0" max="1" step="0.01"></label>
+  <label class="row"><span>Tone <em>dark &#8596; bright</em></span><input type="range" id="fxTone" min="-1" max="1" step="0.02"></label>
+  <label class="row check"><span>Even out loud and quiet</span><input type="checkbox" id="fxComp"></label>
+  <div class="row end"><button class="danger" id="fxErase">Erase this track</button><button class="primary" data-close>Done</button></div>
+</div></div>
+
+<!-- input chooser -->
+<div class="sheet" id="srcSheet"><div class="card">
+  <h2 id="srcTitle">Track 1 input</h2>
+  <p class="hint">What do you want to record onto this track?</p>
+  <div class="srcgrid" id="srcGrid"></div>
+  <div class="row end"><button data-close>Close</button></div>
+</div></div>
+
+<!-- bounce sheet -->
+<div class="sheet" id="bounceSheet"><div class="card">
+  <h2>Bounce</h2>
+  <p class="hint">Mix these tracks together (with their volume, pan and effects)&hellip;</p>
+  <div class="chips" id="bSrc"></div>
+  <p class="hint">&hellip;into this track</p>
+  <div class="chips" id="bDst"></div>
+  <label class="row check"><span>Clear the mixed tracks afterwards</span><input type="checkbox" id="bClear" checked></label>
+  <p class="hint warn" id="bWarn"></p>
+  <div class="row end"><button data-close>Cancel</button><button class="primary" id="bGo">Bounce</button></div>
+</div></div>
+
+<!-- settings sheet -->
+<div class="sheet" id="setSheet"><div class="card">
+  <h2>Setup</h2>
+  <div class="row"><span>Noise reduction</span>
+    <div class="seg" id="nrSeg"><button data-nr="off">Off</button><button data-nr="light">Light</button><button data-nr="strong">Strong</button></div></div>
+  <label class="row"><span>Hiss gate <em id="gateVal"></em></span><input type="range" id="gate" min="-70" max="-25" step="1"></label>
+  <div class="row"><span>Quiet room? Let it learn your mic&rsquo;s hiss</span><button id="learn">Listen 2s</button></div>
+  <label class="row"><span>Mic boost <em id="boostVal"></em></span><input type="range" id="boost" min="0" max="24" step="1"></label>
+  <label class="row check"><span>Hear myself while recording <em>(headphones!)</em></span><input type="checkbox" id="monitor"></label>
+  <label class="row"><span>Delay fix <em id="latVal"></em></span><input type="range" id="lat" min="-50" max="250" step="1"></label>
+  <label class="row"><span>Master volume</span><input type="range" id="master" min="0" max="1.2" step="0.01"></label>
+  <div class="row end"><button id="exportWav">Save mix as WAV</button><button class="primary" data-close>Done</button></div>
+  <p class="hint" id="latInfo"></p>
+</div></div>
+
+<!-- name / confirm dialog -->
+<div class="sheet" id="dlg"><div class="card">
+  <h2 id="dlgT"></h2>
+  <p class="hint" id="dlgP"></p>
+  <input type="text" id="dlgIn" maxlength="40" autocomplete="off" spellcheck="false">
+  <div class="row end"><button data-close>Cancel</button><button class="primary" id="dlgOk">OK</button></div>
+</div></div>
+
+<pre id="selftest" hidden></pre>
+<script src="core.js"></script>
+<script src="inst.js"></script>
+<script src="omni.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
